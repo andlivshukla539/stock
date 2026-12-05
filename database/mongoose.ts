@@ -31,7 +31,8 @@ export const connectToDatabase = async () => {
         throw err;
     }
 
-    console.log(`Connected to database ${process.env.NODE_ENV} - ${MONGODB_URI}`);
+    // Never log MONGODB_URI: it contains the database username and password.
+    console.log(`Connected to MongoDB (${process.env.NODE_ENV ?? 'development'})`);
 
     return cached.conn;
 }

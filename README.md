@@ -79,7 +79,7 @@ If you're getting started and need assistance or face any bugs, join our active 
 
 👉 **Powerful Search**: Quickly find the best stocks with an intelligent search system that helps you navigate through Signalist.
 
-👉 **Watchlist & Alerts**: Create a personalized watchlist, set alert thresholds for price changes or volume spikes, and receive instant email notifications to stay on top of the market.
+👉 **Watchlist**: Save stocks to a persisted watchlist with live prices, market cap, P/E ratio and the latest headlines for everything you follow.
 
 👉 **Company Insights**: Explore detailed financial data such as PE ratio, EPS, revenue, recent news, filings, analyst ratings, and sentiment scores for informed decision-making.
 
@@ -87,9 +87,7 @@ If you're getting started and need assistance or face any bugs, join our active 
 
 👉 **AI-Powered Alerts & Summaries**: Generate personalized market summaries, daily digests, and earnings report notifications, helping users track performance and make data-driven decisions.
 
-👉 **Customizable Notifications**: Fine-tune alerts and notifications based on user watchlists and preferences for a highly personalized experience.
-
-👉 **Analytics & Insights**: Gain insights into user behavior, stock trends, and engagement metrics, enabling smarter business and trading decisions.
+👉 **Daily Digest**: A scheduled Inngest workflow summarizes news for each user's watchlist and emails it with AI-generated context.
 
 And many more, including code architecture and reusability.
 
@@ -122,14 +120,18 @@ npm install
 
 **Set Up Environment Variables**
 
-Create a new file named `.env` in the root of your project and add the following content:
+Copy `.env.example` to `.env` and fill in the values:
+
+```bash
+cp .env.example .env
+```
 
 ```env
-NODE_ENV='development'
+NODE_ENV=development
 NEXT_PUBLIC_BASE_URL=http://localhost:3000
 
-# FINNHUB
-NEXT_PUBLIC_NEXT_PUBLIC_FINNHUB_API_KEY=
+# FINNHUB — server only, never expose this key to the browser
+FINNHUB_API_KEY=
 FINNHUB_BASE_URL=https://finnhub.io/api/v1
 
 # MONGODB
@@ -139,12 +141,16 @@ MONGODB_URI=
 BETTER_AUTH_SECRET=
 BETTER_AUTH_URL=http://localhost:3000
 
-# GEMINI
+# GEMINI (used by the Inngest AI steps)
 GEMINI_API_KEY=
 
-#NODEMAILER
+# NODEMAILER
 NODEMAILER_EMAIL=
 NODEMAILER_PASSWORD=
+
+# INNGEST
+INNGEST_EVENT_KEY=
+INNGEST_SIGNING_KEY=
 ```
 
 Replace the placeholder values with your real credentials. You can get these by signing up at: [**MongoDB**](https://www.mongodb.com/products/platform/atlas-database), [**Gemini**](https://aistudio.google.com/prompts/new_chat?utm_source=chatgpt.com), [**Inngest**](https://jsm.dev/stocks-inggest), [**Finnhub**](https://finnhub.io).

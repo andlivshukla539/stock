@@ -1,181 +1,267 @@
-'use server';
+"use server";
 
-import { getDateRange, validateArticle, formatArticle } from '@/lib/utils';
-import { POPULAR_STOCK_SYMBOLS } from '@/lib/constants';
-import { cache } from 'react';
+import { headers } from "next/headers";
+import { POPULAR_STOCKS } from "@/lib/constants";
+import { formatArticle, getDateRange, validateArticle } from "@/lib/utils";
+import { rateLimit } from "@/lib/rate-limit";
+import { isValidSymbol, normalizeSymbol } from "@/lib/validation";
 
-const FINNHUB_BASE_URL = 'https://finnhub.io/api/v1';
-const NEXT_PUBLIC_FINNHUB_API_KEY = process.env.NEXT_PUBLIC_FINNHUB_API_KEY ?? '';
+const FINNHUB_BASE_URL = (process.env.FINNHUB_BASE_URL || "https://finnhub.io/api/v1").replace(/\/$/, "");
+
+type FinnhubProfile = {
+    name?: string;
+    ticker?: string;
+    exchange?: string;
+    finnhubIndustry?: string;
+    industry?: string;
+    currency?: string;
+    logo?: string;
+    weburl?: string;
+};
+
+type FinnhubQuote = {
+    c?: number;
+    d?: number;
+    dp?: number;
+    h?: number;
+    l?: number;
+    o?: number;
+    pc?: number;
+    t?: number;
+};
+
+type FinnhubMetrics = {
+    metric?: Record<string, number>;
+};
+
+type FinnhubSearchData = {
+    count?: number;
+    result?: FinnhubSearchResult[];
+};
+
+const POPULAR_BY_SYMBOL = new Map(POPULAR_STOCKS.map((stock) => [stock.symbol, stock]));
+
+const getToken = () => {
+    // `FINNHUB_API_KEY` is the server-only name; the public fallback keeps
+    // existing deployments working while the env var is renamed.
+    const token = process.env.FINNHUB_API_KEY ?? process.env.NEXT_PUBLIC_FINNHUB_API_KEY;
+    if (!token) throw new Error("FINNHUB API key is not configured");
+    return token;
+};
+
+const buildUrl = (path: string, params: Record<string, string>) => {
+    const search = new URLSearchParams({ ...params, token: getToken() });
+    return `${FINNHUB_BASE_URL}${path}?${search.toString()}`;
+};
 
 async function fetchJSON<T>(url: string, revalidateSeconds?: number): Promise<T> {
-  const options: RequestInit & { next?: { revalidate?: number } } = revalidateSeconds
-    ? { cache: 'force-cache', next: { revalidate: revalidateSeconds } }
-    : { cache: 'no-store' };
+    const options: RequestInit & { next?: { revalidate?: number } } = revalidateSeconds
+        ? { cache: "force-cache", next: { revalidate: revalidateSeconds } }
+        : { cache: "no-store" };
 
-  const res = await fetch(url, options);
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new Error(`Fetch failed ${res.status}: ${text}`);
-  }
-  return (await res.json()) as T;
+    const response = await fetch(url, options);
+
+    if (!response.ok) {
+        throw new Error(`Finnhub request failed (${response.status})`);
+    }
+
+    return (await response.json()) as T;
 }
 
-export { fetchJSON };
+const getClientIp = async () => {
+    const headerList = await headers();
+    return (
+        headerList.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+        headerList.get("x-real-ip") ||
+        "local"
+    );
+};
 
-export async function getNews(symbols?: string[]): Promise<MarketNewsArticle[]> {
-  try {
-    const range = getDateRange(5);
-    const token = process.env.FINNHUB_API_KEY ?? NEXT_PUBLIC_FINNHUB_API_KEY;
-    if (!token) {
-      throw new Error('FINNHUB API key is not configured');
-    }
-    const cleanSymbols = (symbols || [])
-      .map((s) => s?.trim().toUpperCase())
-      .filter((s): s is string => Boolean(s));
-
-    const maxArticles = 6;
-
-    // If we have symbols, try to fetch company news per symbol and round-robin select
-    if (cleanSymbols.length > 0) {
-      const perSymbolArticles: Record<string, RawNewsArticle[]> = {};
-
-      await Promise.all(
-        cleanSymbols.map(async (sym) => {
-          try {
-            const url = `${FINNHUB_BASE_URL}/company-news?symbol=${encodeURIComponent(sym)}&from=${range.from}&to=${range.to}&token=${token}`;
-            const articles = await fetchJSON<RawNewsArticle[]>(url, 300);
-            perSymbolArticles[sym] = (articles || []).filter(validateArticle);
-          } catch (e) {
-            console.error('Error fetching company news for', sym, e);
-            perSymbolArticles[sym] = [];
-          }
-        })
-      );
-
-      const collected: MarketNewsArticle[] = [];
-      // Round-robin up to 6 picks
-      for (let round = 0; round < maxArticles; round++) {
-        for (let i = 0; i < cleanSymbols.length; i++) {
-          const sym = cleanSymbols[i];
-          const list = perSymbolArticles[sym] || [];
-          if (list.length === 0) continue;
-          const article = list.shift();
-          if (!article || !validateArticle(article)) continue;
-          collected.push(formatArticle(article, true, sym, round));
-          if (collected.length >= maxArticles) break;
-        }
-        if (collected.length >= maxArticles) break;
-      }
-
-      if (collected.length > 0) {
-        // Sort by datetime desc
-        collected.sort((a, b) => (b.datetime || 0) - (a.datetime || 0));
-        return collected.slice(0, maxArticles);
-      }
-      // If none collected, fall through to general news
-    }
-
-    // General market news fallback or when no symbols provided
-    const generalUrl = `${FINNHUB_BASE_URL}/news?category=general&token=${token}`;
-    const general = await fetchJSON<RawNewsArticle[]>(generalUrl, 300);
-
-    const seen = new Set<string>();
-    const unique: RawNewsArticle[] = [];
-    for (const art of general || []) {
-      if (!validateArticle(art)) continue;
-      const key = `${art.id}-${art.url}-${art.headline}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      unique.push(art);
-      if (unique.length >= 20) break; // cap early before final slicing
-    }
-
-    const formatted = unique.slice(0, maxArticles).map((a, idx) => formatArticle(a, false, undefined, idx));
-    return formatted;
-  } catch (err) {
-    console.error('getNews error:', err);
-    throw new Error('Failed to fetch news');
-  }
-}
-
-export const searchStocks = cache(async (query?: string): Promise<StockWithWatchlistStatus[]> => {
-  try {
-    const token = process.env.FINNHUB_API_KEY ?? NEXT_PUBLIC_FINNHUB_API_KEY;
-    if (!token) {
-      // If no token, log and return empty to avoid throwing per requirements
-      console.error('Error in stock search:', new Error('FINNHUB API key is not configured'));
-      return [];
-    }
-
-    const trimmed = typeof query === 'string' ? query.trim() : '';
-
-    let results: FinnhubSearchResult[] = [];
+export async function searchStocks(query?: string): Promise<StockWithWatchlistStatus[]> {
+    const trimmed = typeof query === "string" ? query.trim() : "";
 
     if (!trimmed) {
-      // Fetch top 10 popular symbols' profiles
-      const top = POPULAR_STOCK_SYMBOLS.slice(0, 10);
-      const profiles = await Promise.all(
-        top.map(async (sym) => {
-          try {
-            const url = `${FINNHUB_BASE_URL}/stock/profile2?symbol=${encodeURIComponent(sym)}&token=${token}`;
-            // Revalidate every hour
-            const profile = await fetchJSON<any>(url, 3600);
-            return { sym, profile } as { sym: string; profile: any };
-          } catch (e) {
-            console.error('Error fetching profile2 for', sym, e);
-            return { sym, profile: null } as { sym: string; profile: any };
-          }
-        })
-      );
-
-      results = profiles
-        .map(({ sym, profile }) => {
-          const symbol = sym.toUpperCase();
-          const name: string | undefined = profile?.name || profile?.ticker || undefined;
-          const exchange: string | undefined = profile?.exchange || undefined;
-          if (!name) return undefined;
-          const r: FinnhubSearchResult = {
-            symbol,
-            description: name,
-            displaySymbol: symbol,
-            type: 'Common Stock',
-          };
-          // We don't include exchange in FinnhubSearchResult type, so carry via mapping later using profile
-          // To keep pipeline simple, attach exchange via closure map stage
-          // We'll reconstruct exchange when mapping to final type
-          (r as any).__exchange = exchange; // internal only
-          return r;
-        })
-        .filter((x): x is FinnhubSearchResult => Boolean(x));
-    } else {
-      const url = `${FINNHUB_BASE_URL}/search?q=${encodeURIComponent(trimmed)}&token=${token}`;
-      const data = await fetchJSON<FinnhubSearchResponse>(url, 1800);
-      results = Array.isArray(data?.result) ? data.result : [];
+        // Popular list is static: no upstream calls on every page render.
+        return POPULAR_STOCKS.slice(0, 10).map((stock) => ({ ...stock, isInWatchlist: false }));
     }
 
-    const mapped: StockWithWatchlistStatus[] = results
-      .map((r) => {
-        const upper = (r.symbol || '').toUpperCase();
-        const name = r.description || upper;
-        const exchangeFromDisplay = (r.displaySymbol as string | undefined) || undefined;
-        const exchangeFromProfile = (r as any).__exchange as string | undefined;
-        const exchange = exchangeFromDisplay || exchangeFromProfile || 'US';
-        const type = r.type || 'Stock';
-        const item: StockWithWatchlistStatus = {
-          symbol: upper,
-          name,
-          exchange,
-          type,
-          isInWatchlist: false,
+    const limit = rateLimit(`search:${await getClientIp()}`, 30, 60_000);
+    if (!limit.success) return [];
+
+    try {
+        const data = await fetchJSON<FinnhubSearchData>(
+            buildUrl("/search", { q: trimmed }),
+            1800
+        );
+
+        const results = Array.isArray(data?.result) ? data.result : [];
+
+        return results
+            .filter((item) => Boolean(item?.symbol))
+            .map((item) => {
+                const symbol = item.symbol.toUpperCase();
+
+                return {
+                    symbol,
+                    name: item.description || symbol,
+                    exchange: POPULAR_BY_SYMBOL.get(symbol)?.exchange ?? "US",
+                    type: item.type || "Stock",
+                    isInWatchlist: false,
+                };
+            })
+            .slice(0, 15);
+    } catch (error) {
+        console.error("searchStocks failed", error);
+        return [];
+    }
+}
+
+export async function getStockProfile(symbol: string): Promise<StockProfile | null> {
+    const normalized = normalizeSymbol(symbol);
+    if (!isValidSymbol(normalized)) return null;
+
+    try {
+        const profile = await fetchJSON<FinnhubProfile>(
+            buildUrl("/stock/profile2", { symbol: normalized }),
+            86_400
+        );
+
+        if (!profile?.name) return null;
+
+        return {
+            symbol: normalized,
+            name: profile.name,
+            exchange: profile.exchange ?? "US",
+            industry: profile.finnhubIndustry ?? profile.industry ?? "",
+            currency: profile.currency ?? "USD",
+            logo: profile.logo ?? "",
+            website: profile.weburl ?? "",
         };
-        return item;
-      })
-      .slice(0, 15);
+    } catch (error) {
+        console.error("getStockProfile failed", symbol, error);
+        return null;
+    }
+}
 
-    return mapped;
-  } catch (err) {
-    console.error('Error in stock search:', err);
-    return [];
-  }
-});
+export async function getStockSnapshot(
+    symbol: string,
+    options: { withMetrics?: boolean } = {}
+): Promise<StockSnapshot | null> {
+    const normalized = normalizeSymbol(symbol);
+    if (!isValidSymbol(normalized)) return null;
 
+    try {
+        const [quote, metrics] = await Promise.all([
+            fetchJSON<FinnhubQuote>(buildUrl("/quote", { symbol: normalized }), 60),
+            options.withMetrics
+                ? fetchJSON<FinnhubMetrics>(
+                      buildUrl("/stock/metric", { symbol: normalized, metric: "all" }),
+                      3600
+                  ).catch(() => ({ metric: {} }) as FinnhubMetrics)
+                : Promise.resolve<FinnhubMetrics>({ metric: {} }),
+        ]);
+
+        if (typeof quote?.c !== "number" || quote.c <= 0) return null;
+
+        const metric = metrics.metric ?? {};
+        const marketCapMillions = metric.marketCapitalization;
+        const peRatio = metric.peTTM;
+        const positive = (value: number | undefined) =>
+            typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+
+        return {
+            symbol: normalized,
+            price: quote.c,
+            change: quote.d ?? 0,
+            changePercent: quote.dp ?? 0,
+            previousClose: quote.pc ?? 0,
+            open: positive(quote.o),
+            high: positive(quote.h),
+            low: positive(quote.l),
+            yearHigh: options.withMetrics ? positive(metric["52WeekHigh"]) : undefined,
+            yearLow: options.withMetrics ? positive(metric["52WeekLow"]) : undefined,
+            marketCap:
+                options.withMetrics && typeof marketCapMillions === "number"
+                    ? marketCapMillions * 1_000_000
+                    : undefined,
+            peRatio: options.withMetrics ? positive(peRatio) : undefined,
+        };
+    } catch (error) {
+        console.error("getStockSnapshot failed", symbol, error);
+        return null;
+    }
+}
+
+export async function getNews(symbols?: string[]): Promise<MarketNewsArticle[]> {
+    try {
+        const range = getDateRange(5);
+        const cleanSymbols = (symbols ?? [])
+            .map((symbol) => symbol?.trim().toUpperCase())
+            .filter((symbol): symbol is string => Boolean(symbol) && isValidSymbol(symbol));
+
+        const maxArticles = 6;
+
+        if (cleanSymbols.length > 0) {
+            const perSymbolArticles = new Map<string, RawNewsArticle[]>();
+
+            await Promise.all(
+                cleanSymbols.map(async (symbol) => {
+                    try {
+                        const articles = await fetchJSON<RawNewsArticle[]>(
+                            buildUrl("/company-news", {
+                                symbol,
+                                from: range.from,
+                                to: range.to,
+                            }),
+                            300
+                        );
+
+                        perSymbolArticles.set(symbol, (articles ?? []).filter(validateArticle));
+                    } catch (error) {
+                        console.error("Company news failed for", symbol, error);
+                        perSymbolArticles.set(symbol, []);
+                    }
+                })
+            );
+
+            const collected: MarketNewsArticle[] = [];
+            const queues = cleanSymbols.map((symbol) => ({ symbol, articles: perSymbolArticles.get(symbol) ?? [] }));
+
+            for (let round = 0; collected.length < maxArticles && round < maxArticles; round++) {
+                for (const queue of queues) {
+                    const article = queue.articles.shift();
+                    if (!article) continue;
+
+                    collected.push(formatArticle(article, true, queue.symbol, round));
+                    if (collected.length >= maxArticles) break;
+                }
+            }
+
+            if (collected.length > 0) {
+                return collected.sort((a, b) => b.datetime - a.datetime).slice(0, maxArticles);
+            }
+        }
+
+        const general = await fetchJSON<RawNewsArticle[]>(buildUrl("/news", { category: "general" }), 300);
+
+        const seen = new Set<string>();
+        const unique: RawNewsArticle[] = [];
+
+        for (const article of general ?? []) {
+            if (!validateArticle(article)) continue;
+
+            const key = article.url || `${article.id}-${article.headline}`;
+            if (seen.has(key)) continue;
+
+            seen.add(key);
+            unique.push(article);
+
+            if (unique.length >= maxArticles) break;
+        }
+
+        return unique.map((article, index) => formatArticle(article, false, undefined, index));
+    } catch (error) {
+        console.error("getNews failed", error);
+        return [];
+    }
+}

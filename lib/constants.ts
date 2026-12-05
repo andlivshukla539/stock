@@ -1,7 +1,8 @@
 export const NAV_ITEMS = [
     { href: '/', label: 'Dashboard' },
+    { href: '/watchlist', label: 'Watchlist' },
+    { href: '/compare', label: 'Compare' },
     { href: '/search', label: 'Search' },
-    // { href: '/watchlist', label: 'Watchlist' },
 ];
 
 // Sign-up form select options
@@ -26,15 +27,40 @@ export const PREFERRED_INDUSTRIES = [
     { value: 'Consumer Goods', label: 'Consumer Goods' },
 ];
 
-export const ALERT_TYPE_OPTIONS = [
-    { value: 'upper', label: 'Upper' },
-    { value: 'lower', label: 'Lower' },
+/**
+ * Popular stocks used by the header search dialog.
+ * Static on purpose: the dashboard no longer spends 10 Finnhub calls
+ * just to render the navigation.
+ */
+export const POPULAR_STOCKS: Stock[] = [
+    { symbol: 'AAPL', name: 'Apple Inc.', exchange: 'NASDAQ', type: 'Common Stock' },
+    { symbol: 'MSFT', name: 'Microsoft Corporation', exchange: 'NASDAQ', type: 'Common Stock' },
+    { symbol: 'GOOGL', name: 'Alphabet Inc.', exchange: 'NASDAQ', type: 'Common Stock' },
+    { symbol: 'AMZN', name: 'Amazon.com Inc.', exchange: 'NASDAQ', type: 'Common Stock' },
+    { symbol: 'NVDA', name: 'NVIDIA Corporation', exchange: 'NASDAQ', type: 'Common Stock' },
+    { symbol: 'TSLA', name: 'Tesla Inc.', exchange: 'NASDAQ', type: 'Common Stock' },
+    { symbol: 'META', name: 'Meta Platforms Inc.', exchange: 'NASDAQ', type: 'Common Stock' },
+    { symbol: 'NFLX', name: 'Netflix Inc.', exchange: 'NASDAQ', type: 'Common Stock' },
+    { symbol: 'JPM', name: 'JPMorgan Chase & Co.', exchange: 'NYSE', type: 'Common Stock' },
+    { symbol: 'V', name: 'Visa Inc.', exchange: 'NYSE', type: 'Common Stock' },
 ];
 
-export const CONDITION_OPTIONS = [
-    { value: 'greater', label: 'Greater than (>)' },
-    { value: 'less', label: 'Less than (<)' },
-];
+export const POPULAR_STOCK_SYMBOLS = POPULAR_STOCKS.map((stock) => stock.symbol);
+
+/**
+ * Representative tickers per preferred industry, used for the dashboard
+ * "because you follow…" picks. Static so the dashboard stays one Finnhub
+ * request per symbol instead of a screener scan.
+ */
+export const INDUSTRY_SYMBOLS: Record<string, string[]> = {
+    Technology: ['AAPL', 'MSFT', 'NVDA', 'AVGO', 'ORCL'],
+    Healthcare: ['UNH', 'JNJ', 'LLY', 'ABBV', 'MRK'],
+    Finance: ['JPM', 'V', 'MA', 'BAC', 'GS'],
+    Energy: ['XOM', 'CVX', 'COP', 'SLB', 'OXY'],
+    'Consumer Goods': ['AMZN', 'WMT', 'COST', 'PG', 'KO'],
+};
+
+export const DEFAULT_INDUSTRY_PICKS = INDUSTRY_SYMBOLS.Technology;
 
 // TradingView Charts
 export const MARKET_OVERVIEW_WIDGET_CONFIG = {
@@ -42,7 +68,9 @@ export const MARKET_OVERVIEW_WIDGET_CONFIG = {
     dateRange: '12M', // last 12 months
     locale: 'en', // language
     largeChartUrl: '', // link to a large chart if needed
-    isTransparent: true, // makes background transparent
+    // Transparent widgets fall back to a white iframe canvas, so paint the
+    // dark background explicitly instead.
+    isTransparent: false,
     showFloatingTooltip: true, // show tooltip on hover
     plotLineColorGrowing: '#0FEDBE', // line color when price goes up
     plotLineColorFalling: '#0FEDBE', // line color when price falls
@@ -100,7 +128,7 @@ export const HEATMAP_WIDGET_CONFIG = {
     blockSize: 'market_cap_basic',
     blockColor: 'change',
     grouping: 'sector',
-    isTransparent: true,
+    isTransparent: false,
     locale: 'en',
     symbolUrl: '',
     colorTheme: 'dark',
@@ -118,7 +146,7 @@ export const TOP_STORIES_WIDGET_CONFIG = {
     displayMode: 'regular',
     feedMode: 'market',
     colorTheme: 'dark',
-    isTransparent: true,
+    isTransparent: false,
     locale: 'en',
     market: 'stock',
     width: '100%',
@@ -170,42 +198,19 @@ export const MARKET_DATA_WIDGET_CONFIG = {
     ],
 };
 
-export const SYMBOL_INFO_WIDGET_CONFIG = (symbol: string) => ({
-    symbol: symbol.toUpperCase(),
-    colorTheme: 'dark',
-    isTransparent: true,
-    locale: 'en',
-    width: '100%',
-    height: 170,
-});
+/**
+ * One chart widget, three render styles. TradingView style ids:
+ * 1 = candles, 8 = area, 10 = baseline.
+ */
+export const STOCK_CHART_STYLES = [
+    { key: 'candles', label: 'Candles', style: 1 },
+    { key: 'area', label: 'Area', style: 8 },
+    { key: 'baseline', label: 'Baseline', style: 10 },
+] as const;
 
-export const CANDLE_CHART_WIDGET_CONFIG = (symbol: string) => ({
-    allow_symbol_change: false,
-    calendar: false,
-    details: true,
-    hide_side_toolbar: true,
-    hide_top_toolbar: false,
-    hide_legend: false,
-    hide_volume: false,
-    hotlist: false,
-    interval: 'D',
-    locale: 'en',
-    save_image: false,
-    style: 1,
-    symbol: symbol.toUpperCase(),
-    theme: 'dark',
-    timezone: 'Etc/UTC',
-    backgroundColor: '#141414',
-    gridColor: '#141414',
-    watchlist: [],
-    withdateranges: false,
-    compareSymbols: [],
-    studies: [],
-    width: '100%',
-    height: 600,
-});
+export type StockChartStyle = (typeof STOCK_CHART_STYLES)[number]['key'];
 
-export const BASELINE_WIDGET_CONFIG = (symbol: string) => ({
+export const STOCK_CHART_WIDGET_CONFIG = (symbol: string, style: number) => ({
     allow_symbol_change: false,
     calendar: false,
     details: false,
@@ -217,35 +222,24 @@ export const BASELINE_WIDGET_CONFIG = (symbol: string) => ({
     interval: 'D',
     locale: 'en',
     save_image: false,
-    style: 10,
+    style,
     symbol: symbol.toUpperCase(),
     theme: 'dark',
     timezone: 'Etc/UTC',
     backgroundColor: '#141414',
     gridColor: '#141414',
     watchlist: [],
-    withdateranges: false,
+    withdateranges: true,
     compareSymbols: [],
     studies: [],
     width: '100%',
-    height: 600,
-});
-
-export const TECHNICAL_ANALYSIS_WIDGET_CONFIG = (symbol: string) => ({
-    symbol: symbol.toUpperCase(),
-    colorTheme: 'dark',
-    isTransparent: 'true',
-    locale: 'en',
-    width: '100%',
-    height: 400,
-    interval: '1h',
-    largeChartUrl: '',
+    height: 480,
 });
 
 export const COMPANY_PROFILE_WIDGET_CONFIG = (symbol: string) => ({
     symbol: symbol.toUpperCase(),
     colorTheme: 'dark',
-    isTransparent: 'true',
+    isTransparent: false,
     locale: 'en',
     width: '100%',
     height: 440,
@@ -254,86 +248,10 @@ export const COMPANY_PROFILE_WIDGET_CONFIG = (symbol: string) => ({
 export const COMPANY_FINANCIALS_WIDGET_CONFIG = (symbol: string) => ({
     symbol: symbol.toUpperCase(),
     colorTheme: 'dark',
-    isTransparent: 'true',
+    isTransparent: false,
     locale: 'en',
     width: '100%',
     height: 464,
     displayMode: 'regular',
     largeChartUrl: '',
 });
-
-export const POPULAR_STOCK_SYMBOLS = [
-    // Tech Giants (the big technology companies)
-    'AAPL',
-    'MSFT',
-    'GOOGL',
-    'AMZN',
-    'TSLA',
-    'META',
-    'NVDA',
-    'NFLX',
-    'ORCL',
-    'CRM',
-
-    // Growing Tech Companies
-    'ADBE',
-    'INTC',
-    'AMD',
-    'PYPL',
-    'UBER',
-    'ZOOM',
-    'SPOT',
-    'SQ',
-    'SHOP',
-    'ROKU',
-
-    // Newer Tech Companies
-    'SNOW',
-    'PLTR',
-    'COIN',
-    'RBLX',
-    'DDOG',
-    'CRWD',
-    'NET',
-    'OKTA',
-    'TWLO',
-    'ZM',
-
-    // Consumer & Delivery Apps
-    'DOCU',
-    'PTON',
-    'PINS',
-    'SNAP',
-    'LYFT',
-    'DASH',
-    'ABNB',
-    'RIVN',
-    'LCID',
-    'NIO',
-
-    // International Companies
-    'XPEV',
-    'LI',
-    'BABA',
-    'JD',
-    'PDD',
-    'TME',
-    'BILI',
-    'DIDI',
-    'GRAB',
-    'SE',
-];
-
-export const NO_MARKET_NEWS =
-    '<p class="mobile-text" style="margin:0 0 20px 0;font-size:16px;line-height:1.6;color:#4b5563;">No market news available today. Please check back tomorrow.</p>';
-
-export const WATCHLIST_TABLE_HEADER = [
-    'Company',
-    'Symbol',
-    'Price',
-    'Change',
-    'Market Cap',
-    'P/E Ratio',
-    'Alert',
-    'Action',
-];

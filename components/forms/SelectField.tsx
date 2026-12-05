@@ -1,3 +1,4 @@
+import type { Control, FieldError, FieldValues, Path } from "react-hook-form";
 import {Label} from "@/components/ui/label";
 import {Controller} from "react-hook-form";
 import {
@@ -8,10 +9,35 @@ import {
     SelectValue,
 } from "@/components/ui/select"
 
-const SelectField = ({ name, label, placeholder, options, control, error, required = false }: SelectFieldProps) => {
+type Option = {
+    value: string;
+    label: string;
+};
+
+type SelectFieldProps<T extends FieldValues> = {
+    name: Path<T>;
+    label: string;
+    placeholder: string;
+    options: readonly Option[];
+    control: Control<T>;
+    error?: FieldError;
+    required?: boolean;
+};
+
+const SelectField = <T extends FieldValues>({
+    name,
+    label,
+    placeholder,
+    options,
+    control,
+    error,
+    required = false,
+}: SelectFieldProps<T>) => {
+    const errorId = `${String(name)}-error`;
+
     return (
         <div className="space-y-2">
-            <Label htmlFor={name} className="form-label">{label}</Label>
+            <Label htmlFor={String(name)} className="form-label">{label}</Label>
 
             <Controller
                 name={name}
@@ -20,8 +46,13 @@ const SelectField = ({ name, label, placeholder, options, control, error, requir
                     required: required ? `Please select ${label.toLowerCase()}` : false,
                 }}
                 render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                        <SelectTrigger className="select-trigger">
+                    <Select value={field.value ?? undefined} onValueChange={field.onChange}>
+                        <SelectTrigger
+                            id={String(name)}
+                            className="select-trigger"
+                            aria-invalid={Boolean(error)}
+                            aria-describedby={error ? errorId : undefined}
+                        >
                             <SelectValue placeholder={placeholder} />
                         </SelectTrigger>
                         <SelectContent className="bg-gray-800 border-gray-600 text-white">
@@ -31,10 +62,15 @@ const SelectField = ({ name, label, placeholder, options, control, error, requir
                                 </SelectItem>
                             ))}
                         </SelectContent>
-                        {error && <p className="text-sm text-red-500">{error.message}</p>}
                     </Select>
                 )}
             />
+
+            {error && (
+                <p id={errorId} role="alert" className="text-sm text-red-500">
+                    {error.message}
+                </p>
+            )}
         </div>
     )
 }

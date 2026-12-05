@@ -1,4 +1,8 @@
 declare global {
+    type ActionResult<T = undefined> =
+        | { success: true; data: T }
+        | { success: false; error: string };
+
     type SignInFormData = {
         email: string;
         password: string;
@@ -14,24 +18,17 @@ declare global {
         preferredIndustry: string;
     };
 
-    type CountrySelectProps = {
-        name: string;
-        label: string;
-        control: Control;
-        error?: FieldError;
-        required?: boolean;
-    };
-
     type FormInputProps = {
         name: string;
         label: string;
         placeholder: string;
         type?: string;
-        register: UseFormRegister;
+        register: UseFormRegister<never>;
         error?: FieldError;
         validation?: RegisterOptions;
         disabled?: boolean;
         value?: string;
+        autoComplete?: string;
     };
 
     type Option = {
@@ -44,7 +41,7 @@ declare global {
         label: string;
         placeholder: string;
         options: readonly Option[];
-        control: Control;
+        control: Control<never>;
         error?: FieldError;
         required?: boolean;
     };
@@ -73,6 +70,12 @@ declare global {
         email: string;
     };
 
+    type UserForNewsEmail = {
+        id: string;
+        email: string;
+        name: string;
+    };
+
     type Stock = {
         symbol: string;
         name: string;
@@ -82,6 +85,59 @@ declare global {
 
     type StockWithWatchlistStatus = Stock & {
         isInWatchlist: boolean;
+    };
+
+    type StockProfile = {
+        symbol: string;
+        name: string;
+        exchange: string;
+        industry: string;
+        currency: string;
+        logo: string;
+        website: string;
+    };
+
+    type StockSnapshot = {
+        symbol: string;
+        price: number;
+        change: number;
+        changePercent: number;
+        previousClose: number;
+        open?: number;
+        high?: number;
+        low?: number;
+        yearHigh?: number;
+        yearLow?: number;
+        marketCap?: number;
+        peRatio?: number;
+    };
+
+    type WatchlistItemData = {
+        symbol: string;
+        company: string;
+        addedAt: string;
+    };
+
+    type PriceAlert = {
+        id: string;
+        symbol: string;
+        company: string;
+        condition: 'above' | 'below';
+        target: number;
+        createdAt: string;
+        triggeredAt: string | null;
+    };
+
+    type UserPreferences = {
+        country: string;
+        investmentGoals: string;
+        riskTolerance: string;
+        preferredIndustry: string;
+        digestEnabled: boolean;
+    };
+
+    type WatchlistRow = WatchlistItemData & {
+        snapshot: StockSnapshot | null;
     };
 
     type FinnhubSearchResult = {
@@ -111,47 +167,6 @@ declare global {
         onWatchlistChange?: (symbol: string, isAdded: boolean) => void;
     };
 
-    type QuoteData = {
-        c?: number;
-        dp?: number;
-    };
-
-    type ProfileData = {
-        name?: string;
-        marketCapitalization?: number;
-    };
-
-    type FinancialsData = {
-        metric?: { [key: string]: number };
-    };
-
-    type SelectedStock = {
-        symbol: string;
-        company: string;
-        currentPrice?: number;
-    };
-
-    type WatchlistTableProps = {
-        watchlist: StockWithData[];
-    };
-
-    type StockWithData = {
-        userId: string;
-        symbol: string;
-        company: string;
-        addedAt: Date;
-        currentPrice?: number;
-        changePercent?: number;
-        priceFormatted?: string;
-        changeFormatted?: string;
-        marketCap?: string;
-        peRatio?: string;
-    };
-
-    type AlertsListProps = {
-        alertData: Alert[] | undefined;
-    };
-
     type MarketNewsArticle = {
         id: number;
         headline: string;
@@ -164,35 +179,6 @@ declare global {
         image?: string;
     };
 
-    type WatchlistNewsProps = {
-        news?: MarketNewsArticle[];
-    };
-
-    type SearchCommandProps = {
-        open?: boolean;
-        setOpen?: (open: boolean) => void;
-        renderAs?: 'button' | 'text';
-        buttonLabel?: string;
-        buttonVariant?: 'primary' | 'secondary';
-        className?: string;
-    };
-
-    type AlertData = {
-        symbol: string;
-        company: string;
-        alertName: string;
-        alertType: 'upper' | 'lower';
-        threshold: string;
-    };
-
-    type AlertModalProps = {
-        alertId?: string;
-        alertData?: AlertData;
-        action?: string;
-        open: boolean;
-        setOpen: (open: boolean) => void;
-    };
-
     type RawNewsArticle = {
         id: number;
         headline?: string;
@@ -203,17 +189,6 @@ declare global {
         image?: string;
         category?: string;
         related?: string;
-    };
-
-    type Alert = {
-        id: string;
-        symbol: string;
-        company: string;
-        alertName: string;
-        currentPrice: number;
-        alertType: 'upper' | 'lower';
-        threshold: number;
-        changePercent?: number;
     };
 }
 

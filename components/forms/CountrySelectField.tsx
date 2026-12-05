@@ -1,8 +1,8 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 'use client';
 
 import { useState } from 'react';
-import { Control, Controller, FieldError } from 'react-hook-form';
+import type { Control, FieldError, FieldValues, Path } from 'react-hook-form';
+import { Controller } from 'react-hook-form';
 import {
     Popover,
     PopoverContent,
@@ -22,18 +22,18 @@ import { Check, ChevronsUpDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import countryList from 'react-select-country-list';
 
-type CountrySelectProps = {
-    name: string;
+type CountrySelectFieldProps<T extends FieldValues> = {
+    name: Path<T>;
     label: string;
-    control: Control<any>;
+    control: Control<T>;
     error?: FieldError;
     required?: boolean;
 };
 
 const CountrySelect = ({
-                           value,
-                           onChange,
-                       }: {
+    value,
+    onChange,
+}: {
     value: string;
     onChange: (value: string) => void;
 }) => {
@@ -42,7 +42,6 @@ const CountrySelect = ({
     // Get country options with flags
     const countries = countryList().getData();
 
-    // Helper function to get flag emoji
     const getFlagEmoji = (countryCode: string) => {
         const codePoints = countryCode
             .toUpperCase()
@@ -62,13 +61,13 @@ const CountrySelect = ({
                 >
                     {value ? (
                         <span className='flex items-center gap-2'>
-              <span>{getFlagEmoji(value)}</span>
-              <span>{countries.find((c) => c.value === value)?.label}</span>
-            </span>
+                            <span aria-hidden>{getFlagEmoji(value)}</span>
+                            <span>{countries.find((c) => c.value === value)?.label ?? value}</span>
+                        </span>
                     ) : (
                         'Select your country...'
                     )}
-                    <ChevronsUpDown className='ml-2 h-4 w-4 shrink-0 opacity-50' />
+                    <ChevronsUpDown className='ml-2 h-4 w-4 shrink-0 opacity-50' aria-hidden />
                 </Button>
             </PopoverTrigger>
             <PopoverContent
@@ -100,11 +99,12 @@ const CountrySelect = ({
                                             'mr-2 h-4 w-4 text-yellow-500',
                                             value === country.value ? 'opacity-100' : 'opacity-0'
                                         )}
+                                        aria-hidden
                                     />
                                     <span className='flex items-center gap-2'>
-                    <span>{getFlagEmoji(country.value)}</span>
-                    <span>{country.label}</span>
-                  </span>
+                                        <span aria-hidden>{getFlagEmoji(country.value)}</span>
+                                        <span>{country.label}</span>
+                                    </span>
                                 </CommandItem>
                             ))}
                         </CommandGroup>
@@ -115,16 +115,18 @@ const CountrySelect = ({
     );
 };
 
-export const CountrySelectField = ({
-                                       name,
-                                       label,
-                                       control,
-                                       error,
-                                       required = false,
-                                   }: CountrySelectProps) => {
+export const CountrySelectField = <T extends FieldValues>({
+    name,
+    label,
+    control,
+    error,
+    required = false,
+}: CountrySelectFieldProps<T>) => {
+    const errorId = `${String(name)}-error`;
+
     return (
         <div className='space-y-2'>
-            <Label htmlFor={name} className='form-label'>
+            <Label htmlFor={String(name)} className='form-label'>
                 {label}
             </Label>
             <Controller
@@ -134,10 +136,17 @@ export const CountrySelectField = ({
                     required: required ? `Please select ${label.toLowerCase()}` : false,
                 }}
                 render={({ field }) => (
-                    <CountrySelect value={field.value} onChange={field.onChange} />
+                    <CountrySelect
+                        value={typeof field.value === 'string' ? field.value : ''}
+                        onChange={field.onChange}
+                    />
                 )}
             />
-            {error && <p className='text-sm text-red-500'>{error.message}</p>}
+            {error && (
+                <p id={errorId} role="alert" className='text-sm text-red-500'>
+                    {error.message}
+                </p>
+            )}
             <p className='text-xs text-gray-500'>
                 Helps us show market data and news relevant to you.
             </p>

@@ -136,8 +136,30 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    scroll-behavior: smooth;
+  }
   body {
     @apply bg-gray-900 text-foreground;
+    background-image:
+      radial-gradient(1100px 520px at 50% -20%, rgba(232, 186, 64, 0.07), transparent 70%);
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+  }
+  ::selection {
+    background-color: rgba(232, 186, 64, 0.28);
+    color: #fff;
+  }
+  /* Keyboard users get a visible focus ring everywhere. */
+  :focus-visible {
+    outline: 2px solid #e8ba40;
+    outline-offset: 2px;
+  }
+}
+
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
   }
 }
 
@@ -149,16 +171,53 @@
     @apply h-12 cursor-pointer bg-gradient-to-b from-yellow-400 to-yellow-500 hover:from-yellow-500 hover:to-yellow-400 text-gray-950 font-medium text-base rounded-lg shadow-lg disabled:opacity-50;
   }
   .home-wrapper {
-    @apply text-gray-400 flex-col gap-4 md:gap-10 items-center sm:items-start;
+    @apply flex flex-col gap-6 text-gray-400 md:gap-10;
+  }
+  .panel {
+    @apply rounded-xl border border-gray-600/80 bg-gray-800 shadow-[0_1px_0_rgba(255,255,255,0.03)_inset];
+  }
+  .panel-interactive {
+    @apply transition-colors duration-200 hover:border-yellow-500/50;
+  }
+  .panel-title {
+    @apply text-lg font-semibold text-gray-100;
+  }
+  .muted-label {
+    @apply text-xs font-medium uppercase tracking-wider text-gray-500;
+  }
+  .tabnum {
+    font-variant-numeric: tabular-nums;
+  }
+  .skeleton {
+    @apply relative overflow-hidden rounded-xl border border-gray-600/60 bg-gray-800;
+  }
+  .skeleton::after {
+    content: '';
+    @apply absolute inset-0 -translate-x-full;
+    background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.05), transparent);
+    animation: shimmer 1.6s infinite;
   }
   .home-section {
     @apply w-full gap-8 grid-cols-1 md:grid-cols-2 xl:grid-cols-3;
   }
   .header {
-    @apply z-50 w-full h-[70px] bg-gray-800;
+    @apply sticky top-0 z-50 h-[68px] w-full border-b border-gray-600/60 bg-gray-900/85 backdrop-blur-md;
   }
   .header-wrapper {
-    @apply flex justify-between items-center px-6 py-4 text-gray-500;
+    @apply flex h-full items-center justify-between px-4 text-gray-500 md:px-6;
+  }
+  .nav-link {
+    @apply relative py-1 transition-colors hover:text-yellow-500;
+  }
+  .nav-link-active {
+    @apply text-gray-100;
+  }
+  .nav-link-active::after {
+    content: '';
+    @apply absolute -bottom-0.5 left-0 h-0.5 w-full rounded-full bg-yellow-500;
+  }
+  .kbd {
+    @apply rounded border border-gray-600 bg-gray-800 px-1.5 py-0.5 font-mono text-[10px] text-gray-500;
   }
   .auth-layout {
     @apply flex flex-col justify-between lg:flex-row h-screen bg-gray-900 relative overflow-hidden;
@@ -170,7 +229,7 @@
     @apply w-full lg:w-[45%] lg:h-screen px-6 lg:px-16 flex flex-col overflow-y-auto;
   }
   .auth-right-section {
-    @apply w-full max-lg:border-t max-lg:border-gray-600 lg:w-[55%] lg:h-screen bg-gray-800 px-6 py-4 md:p-6 lg:py-12 lg:px-18 flex flex-col justify-start;
+    @apply relative w-full max-lg:border-t max-lg:border-gray-600 lg:w-[55%] lg:h-screen bg-gray-800 px-6 py-4 md:p-6 lg:py-12 lg:px-18 flex flex-col justify-start overflow-hidden;
   }
   .auth-blockquote {
     @apply text-sm md:text-xl lg:text-2xl font-medium text-gray-400 mb-1 md:mb-6 lg:mb-8;
@@ -182,7 +241,10 @@
     @apply border-6 border-gray-800 left-0 hidden w-[1024px] h-auto max-w-none lg:block rounded-xl shadow-2xl;
   }
   .form-title {
-    @apply text-4xl font-bold text-gray-400 mb-10;
+    @apply mb-3 text-3xl font-bold text-gray-100 md:text-4xl;
+  }
+  .form-subtitle {
+    @apply mb-8 text-sm leading-relaxed text-gray-500;
   }
   .form-label {
     @apply text-sm font-medium text-gray-400;
@@ -248,7 +310,7 @@
     @apply font-medium text-base text-gray-400;
   }
   .nav-list {
-    @apply flex flex-col sm:flex-row p-2 gap-3 sm:gap-10 font-medium;
+    @apply flex flex-col gap-3 p-2 font-medium sm:flex-row sm:gap-10;
   }
   .stock-details-container {
     @apply w-full grid-cols-1 gap-6 xl:grid-cols-3 space-y-6 sm:space-y-8;
@@ -448,6 +510,7 @@
 .tradingview-widget-container iframe {
   background-color: #141414 !important;
   width: 100% !important;
+  color-scheme: dark;
 }
 
 .custom-chart.tradingview-widget-container iframe {
