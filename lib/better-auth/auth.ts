@@ -5,11 +5,7 @@ import { connectToDatabase} from "@/database/mongoose";
 import { nextCookies} from "better-auth/next-js";
 import { sendPasswordResetEmail } from "@/lib/nodemailer";
 
-let authInstance: ReturnType<typeof betterAuth> | null = null;
-
-export const getAuth = async () => {
-    if(authInstance) return authInstance;
-
+const createAuth = async () => {
     if(!process.env.BETTER_AUTH_SECRET) {
         throw new Error('BETTER_AUTH_SECRET must be set within .env');
     }
@@ -19,7 +15,7 @@ export const getAuth = async () => {
 
     if(!db) throw new Error('MongoDB connection not found');
 
-    authInstance = betterAuth({
+    return betterAuth({
         // Mongoose ships its own nested `mongodb` build, so this Db instance has
         // duplicate-but-identical driver types. Cast through `unknown` instead of `any`.
         database: mongodbAdapter(db as unknown as Db),
@@ -49,8 +45,33 @@ export const getAuth = async () => {
         },
         plugins: [nextCookies()],
     });
+};
 
-    return authInstance;
-}
+type AuthInstance = Awaited<ReturnType<typeof createAuth>>;
+type AuthApi = AuthInstance["api"];
 
-export const auth = await getAuth();
+let authPromise: Promise<AuthInstance> | null = null;
+
+/** Builds the better-auth instance once, on first use. */
+export const getAuth = () => (authPromise ??= createAuth());
+
+/**
+ * Lazy facade so importing this module never needs a database connection.
+ * Next.js imports route modules during `next build`; connecting eagerly there
+ * would make the build depend on MongoDB being reachable.
+ */
+export const auth = {
+    api: new Proxy({} as AuthApi, {
+        get(_target, method) {
+            if (method === "then") return undefined;
+
+            return (...args: unknown[]) =>
+                getAuth().then((instance) => {
+                    const fn = instance.api[method as keyof AuthApi] as unknown as (
+                        ...params: unknown[]
+                    ) => unknown;
+                    return fn.apply(instance.api, args);
+                });
+        },
+    }),
+} as unknown as AuthInstance;
